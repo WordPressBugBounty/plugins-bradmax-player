@@ -1,14 +1,15 @@
 === Bradmax Player ===
 Contributors: bradmax
 Tags: video, html5, video streaming, HLS, MPEG-DASH
-Requires at least: 4.2
-Tested up to: 6.9
-Stable tag: 1.1.32
+Requires at least: 5.6
+Tested up to: 7.1
+Requires PHP: 7.4
+Stable tag: 1.2.0
 License: GPLv3 or later
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 Author URI: https://bradmax.com/site/en/#contact
 Author: bradmax
-Version: 1.1.32
+Version: 1.2.0
 Donate link: https://www.paypal.com/donate/?hosted_button_id=PJPZBHU2UC52N
 
 Embed video stream easily in WordPress using Bradmax Player. Use responsive HTML5 video player for playing HLS, MPEG-DASH, MSS streams.
@@ -26,12 +27,12 @@ Player support also:
 
 * poster image - Custom image from video, which is displayed on player before playback.
 * subtitles - Embedded in HLS, MPEG-DASH, MS Smooth Streaming video stream or from external files in SRT, VTT file formats.
-* basic video statistics for Google Analytics - Just paste your Google Analytics tracker id into player settings for collecting information about video views and watched time.
+* basic video statistics with Bradmax Analytics - collected by default, with no tracking ID to configure; connected sites see the numbers in the plugin settings.
 * video chapters & time markers - Extending progressbar with additional information about video chapters or time markers.
 
 = Requirements =
 
-* A self-hosted website running on WordPress CRM.
+* A self-hosted website running on WordPress site.
 
 = Bradmax Player Features =
 
@@ -45,8 +46,10 @@ Player support also:
 * Lightweight and compatible with the latest version of WordPress
 * Clean and sleek player with no watermark.
 * Player customisation is available (change skin, colors, logo, etc.). It requires only sign-up on https://bradmax.com/site/en/signup . It's free and basic version of player is also free.
+* Optional connection to a Bradmax account: the plugin downloads the player you generate in the Bradmax panel into your own uploads folder and keeps it up to date. Without a connection the bundled player is used. Only API v2 players are supported; their file is downloaded from the Bradmax CDN (bradm.ax).
+* When connected, shows a basic audience summary for the last 30 days (views and users) with a link to the full analytics report.
 * Embed video with subtitles (subtitles loaded from stream or from SRT, VTT files).
-* Collect basic statistics about video playback in your Google Analytics account.
+* Collect basic statistics about video playback with Bradmax Analytics.
 * Playback of DRM protected video (only in paid version for custom player downloaded from bradmax.com).
 
 = Bradmax Player Plugin Usage =
@@ -59,26 +62,20 @@ In order to embed a video create a new post/page and use the following shortcode
 * "duration" contain length in seconds of video, so it can be displayed on player before staring playback.
 * "poster" is location of poster image, which should be displayed on player. Replace sample URL with link of your image.
 
-= Video playback statistics with Google Analytics =
+= Video playback statistics with Bradmax Analytics =
 
-Player can collect basic statistics for video playback. You just need to copy your "Tracking ID" from Google Analytics page into player settings.
+The player sends basic playback statistics to Bradmax Analytics by default. No setup and no tracking ID are required. The data is aggregate playback information (views, users, playback events), not visitor profiling.
 
-For finding "Tracking ID" please open: [Google Analytics](https://analytics.google.com) > Admin > Tracking Info > Tracking Code .
+When the plugin is connected to a Bradmax account, the settings page shows views and unique users for the last 30 days, and the Bradmax panel has the full report: geography, devices, top content and real-time numbers.
 
-"Tracker ID" is code having form "UA-XXXXXXXX-X", where X is 0-9 digit and you have to copy it into ga_tracker_id video shortcode option (see section below).
+Privacy controls in the video shortcode:
 
-Player collects video playback details as "Events" in your Google Analytics account. There are available in sections:
+* `ba_off="true"` - disables Bradmax Analytics for that player.
+* `ba_gdpr_req="true"` - requires the viewer to agree before analytics events are sent.
 
-* Google Analytics panel > Real-Time > Events
-* Google Analytics panel > Behaviour > Events
+The bundled player does not include Google Analytics tracking, so there is no tracking ID to configure. If you need Google Analytics, track the page that embeds the player with your site's own tag.
 
-Player is sending events:
-
-* event category: view , event action: started (send on starting video playback)
-* event category: player event, event action: playing/paused (send on play/pause video)
-* event category: progress seconds, event action: progress seconds (send every 10 sec of playback)
-
-For each media distinction in statistics you have to specify in video shortcode option "media_id". Then each event got additionaly "Event Label" with data provided from media_id parameter. media_id can be any text, which you want to define, but it is recomended to keep it short.
+For grouping plays by content, set the optional `media_id` shortcode attribute (see below).
 
 = Video Shortcode Options =
 
@@ -169,19 +166,13 @@ Example with multiple languages for video:
 
 `[bradmax_video url="http://example.com/hls_stream.m3u8" subtitles="en=https://example.com/subtitles_en.srt cz=https://example.com/subtitles_cz.srt sk=https://example.com/subtitles_sk.srt"]`
 
-**ga_tracker_id**
+**media_id**
 
-Defines Google Analytics tracker id. When defined video playback is tracked in your Google Analytics account in "Events" sections.
-
-"Tracker ID" is code having form "UA-XXXXXXXX-X", where X is 0-9 digit and is located in [Google Analytics](https://analytics.google.com) > Admin > Tracking Info > Tracking Code.
+Optional identifier for the video. It is sent with Bradmax Analytics events, so plays can be grouped by content. It can be any short text, but keep it short.
 
 Example:
 
-`[bradmax_video url="http://example.com/hls_stream.m3u8" ga_tracker_id="UA-XXXXXXXX-X" media_id="my example stream"]`
-
-**media_id**
-
-This parameter is used, when Google Analytics plugin is active (see ga_tracker_id video shortcode). It is used for each media distinction, so for each different video diferent value should be provided. It can be any text, but it is recomended to keep it short.
+`[bradmax_video url="http://example.com/hls_stream.m3u8" media_id="my example stream"]`
 
 **Alternative stream formats (url_2, url_3, url_4)**
 
@@ -251,11 +242,60 @@ Yes.
 
 Yes.
 
+= Does the plugin require a Bradmax account? =
+
+No. Without an account the plugin plays videos with the bundled player. You only need an account if you want to use a player generated in the Bradmax panel (custom skin, features, analytics) without uploading the file manually.
+
+= What does the plugin send to bradmax.com? =
+
+Only when you connect an account: your e-mail and password once (exchanged for an access token that is stored locally), then requests for the list of your players and player files, and the download of the player file itself. No page content, visitor data or video URLs are sent. See the External services section below.
+
+= Where is the downloaded player file stored? =
+
+In your own WordPress uploads folder (`wp-content/uploads/bradmax-player/`). The site serves the player from your host, not from bradmax.com, so a Bradmax outage does not affect your players.
+
+
+== External services ==
+
+This plugin can optionally connect to the Bradmax API at https://bradmax.com/client/api/v1. The connection is off by default and is enabled only when an administrator enters Bradmax account credentials in Settings -> Bradmax Player.
+
+When connected, the plugin sends:
+
+* The Bradmax account e-mail and password, once, to `/auth/login` to obtain an access token. The password is not stored; the access token is stored in the WordPress options table.
+* A random site identifier generated locally (not derived from your site or its visitors) as the `X-Bradmax-Site-Id` request header, so the site can be recognised between requests.
+* Requests with the access token to `/accounts`, `/accounts/{id}/players` and `/accounts/{id}/players/{id}/web-builds` to list the account, its players and their generated player files.
+* A download request for the generated `bradmax_player.js` file, which is saved in the WordPress uploads folder.
+* A request to `/accounts/{id}/analytics/audience-history` to show the 30-day views and users summary in the plugin settings. Only aggregate counts are read; no visitor-level data is requested. The result is cached for one hour.
+
+No site content, visitor data, video URLs or statistics are sent. Disconnecting removes the stored token and the downloaded file.
+
+Bradmax terms of service: https://bradmax.com/site/en/terms
+Bradmax privacy policy: https://bradmax.com/site/en/privacy
+
 
 == Upgrade Notice ==
 none
 
 == Changelog ==
+
+= 1.2.0 =
+
+* Optional connection to a Bradmax account: connect in Settings, pick the account and player, and the plugin downloads the generated player file into your uploads folder. A daily check keeps it up to date.
+* Supports API v2 players only. Their player file is downloaded from the Bradmax CDN at bradm.ax, not from the obsolete bradmax.com build paths.
+* Shows a 30-day audience summary for the connected account: a daily views and users chart, the totals, and a link to the full Bradmax analytics report.
+* The downloaded player is served from your own site, so playback does not depend on bradmax.com being reachable.
+* Manual upload of `bradmax_player.js` still works and is used when no account is connected.
+* Removed stored settings, the access token and the downloaded player file on uninstall.
+* Removed the non-functional `ga_tracker_id` option and the Google Analytics documentation: the bundled player does not include Google Analytics tracking. Playback statistics come from Bradmax Analytics.
+* Upgrading default player to v2.15.76 (bug fixes & improvements)
+** DRMToday DRM provider support with access-token refresh.
+** Apple FairPlay playback unblocked on DRMToday, and DRM license errors are now logged.
+** HLS.js can be selected for Safari and mobile devices as the default playback engine.
+** WebVTT subtitles load when their cues have no identifiers.
+** Bradmax Analytics tracks the selected audio and subtitle language plus a stable user id; duplicate audLang/subLang tags fixed.
+** Ad playback is more reliable with broken ad responses, differing ad metadata formats and outdated SCTE-35 tags.
+** Minor icon and splash-screen button alignment fixes after the Google Fonts update.
+* Tested with WordPress 7.1.
 
 = 1.1.32 =
 
