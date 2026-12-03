@@ -1,18 +1,24 @@
-=== Bradmax Player ===
+=== Bradmax Player - HLS, M3U8 & MPEG-DASH Video Player ===
 Contributors: bradmax
-Tags: video, html5, video streaming, HLS, MPEG-DASH
+Tags: hls, m3u8, live streaming, mpeg-dash, video player
 Requires at least: 5.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPLv3 or later
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 Author URI: https://bradmax.com/site/en/#contact
 Author: bradmax
-Version: 1.2.0
-Donate link: https://www.paypal.com/donate/?hosted_button_id=PJPZBHU2UC52N
+Version: 1.2.1
 
 Embed video stream easily in WordPress using Bradmax Player. Use responsive HTML5 video player for playing HLS, MPEG-DASH, MSS streams.
+
+== Screenshots ==
+
+1. An HLS video in the Bradmax player, embedded with the shortcode or the block.
+2. The "Bradmax Player" block in the block editor: stream URL, alternative sources, poster and playback options in the sidebar.
+3. The block in the inserter, searchable as "bradmax", "hls", "m3u8" or "stream".
+4. Plugin settings: the optional Bradmax account connection, the player defaults taken from the panel and the audience summary.
 
 == Description ==
 
@@ -32,7 +38,9 @@ Player support also:
 
 = Requirements =
 
-* A self-hosted website running on WordPress site.
+* WordPress 5.6 or newer, PHP 7.4 or newer.
+* A self-hosted WordPress site. No Bradmax account and no streaming account are needed to play a public stream URL.
+* The plugin is free and commercial: the bundled player is free, and a Bradmax account is optional. Support is handled through the [Bradmax support page](https://bradmax.com/site/en/support?src=wordpress) and the WordPress support forum.
 
 = Bradmax Player Features =
 
@@ -43,11 +51,14 @@ Player support also:
 * Automatically play a video when the page is rendered.
 * Embed videos uploaded to your WordPress media library using direct links in the shortcode.
 * No setup required, simply install and start embedding videos.
+* Works in the block editor ("Bradmax Player" block in the Media category) and as the `[bradmax_video]` shortcode, including pages written with the older editor.
+* Loads the player only on pages that actually contain a video, deferred to the footer, so the rest of the site keeps its speed.
 * Lightweight and compatible with the latest version of WordPress
 * Clean and sleek player with no watermark.
 * Player customisation is available (change skin, colors, logo, etc.). It requires only sign-up on https://bradmax.com/site/en/signup . It's free and basic version of player is also free.
 * Optional connection to a Bradmax account: the plugin downloads the player you generate in the Bradmax panel into your own uploads folder and keeps it up to date. Without a connection the bundled player is used. Only API v2 players are supported; their file is downloaded from the Bradmax CDN (bradm.ax).
 * When connected, shows a basic audience summary for the last 30 days (views and users) with a link to the full analytics report.
+* When connected, applies the player defaults from the Bradmax panel (autoplay, picture-in-picture button) to every embed that does not set that option itself, so a change in the panel reaches the site without editing pages.
 * Embed video with subtitles (subtitles loaded from stream or from SRT, VTT files).
 * Collect basic statistics about video playback with Bradmax Analytics.
 * Playback of DRM protected video (only in paid version for custom player downloaded from bradmax.com).
@@ -154,6 +165,19 @@ Defines CSS style string, which should be added into player for on page (customi
 
 `[bradmax_video url="http://example.com/hls_stream.m3u8" style="width:400px;height:200px;border:solid 1px gray"]`
 
+**Aspect ratio**
+
+Shape of the responsive player box. Default `16:9`; the player fills the width of
+the page and the height follows the ratio. Use a vertical ratio for phone video.
+Accepted: `width:height` (`16:9`, `4:3`, `21:9`, `1:1`, `9:16`, `2.39:1`), or a
+bare number read as the height percentage of the width (`56.25` = 16:9). The
+accepted range is 10% to 300%, anything outside it (or unreadable) falls back to
+16:9. In the block editor the same setting is a dropdown in the block sidebar.
+
+`[bradmax_video url="http://example.com/hls_stream.m3u8" aspect_ratio="4:3"]`
+
+`[bradmax_video url="http://example.com/vertical.mp4" aspect_ratio="9:16"]`
+
 **Subtitles**
 
 Defines list of subtitles files (one file per language) for video. Subtitles files has to be in SRT or VTT format (file extension *.srt or *.vtt). Format for subtitles list subtitles="LANG_CODE=FILE_LINK LANG_CODE=FILE_LINK ...", where LANG_CODE is two letter language code (ISO 639-1 standard - https://en.wikipedia.org/wiki/List_of_ISO_639-1_codes) for defining subtitles language. FILE_LINK is link to file stored on some HTTP server, which player will be able to download during playback.
@@ -254,6 +278,30 @@ Only when you connect an account: your e-mail and password once (exchanged for a
 
 In your own WordPress uploads folder (`wp-content/uploads/bradmax-player/`). The site serves the player from your host, not from bradmax.com, so a Bradmax outage does not affect your players.
 
+= Does the plugin slow the rest of my site down? =
+
+No. The player file is registered on every page but enqueued only when a `[bradmax_video]` shortcode or the Bradmax Player block actually renders a video, and it is printed in the footer with `defer`. Pages without video no longer load it.
+
+= Why does autoplay not start on a phone? =
+
+Mobile browsers (iOS Safari, Chrome on Android) block autoplay with sound, and most block muted autoplay unless the browser decides otherwise. Use `autoplay="true" mute="true"` for desktop autoplay; on phones the viewer taps to start. This is a browser rule, not a player setting.
+
+= Can I change the shape of the player? =
+
+Yes. The player fills the page width and keeps the aspect ratio you choose. In the
+block editor pick 16:9, 4:3, 21:9, 1:1, 9:16 or a custom ratio in the block
+sidebar; with the shortcode use `aspect_ratio="4:3"`. Vertical video works the
+same way with `aspect_ratio="9:16"`. If you set the `style` option yourself, your
+CSS wins and the ratio box is skipped.
+
+= Can I use the block editor instead of the shortcode? =
+
+Yes. Add the "Bradmax Player" block (Media category), paste the stream URL in the block settings, and the block renders the same player as the shortcode. Pasting an existing `[bradmax_video]` shortcode into the editor offers to convert it into the block; existing shortcodes keep working either way.
+
+= Do the player defaults in the Bradmax panel apply to my site? =
+
+When the site is connected to a Bradmax account, the plugin copies the player defaults (autoplay, picture-in-picture button) and applies them to every embed that does not set that option itself. A shortcode or block attribute always wins over the panel value.
+
 
 == External services ==
 
@@ -277,6 +325,17 @@ Bradmax privacy policy: https://bradmax.com/site/en/privacy
 none
 
 == Changelog ==
+
+= 1.2.1 =
+
+* Added a "Bradmax Player" block for the block editor, with a shortcode to block conversion for existing posts. Blocks and shortcodes render the same player.
+* Added a configurable aspect ratio: 16:9 (default), 4:3, 21:9, 1:1, 9:16, a custom ratio or a bare percentage, as a dropdown in the block sidebar and as `aspect_ratio="4:3"` in the shortcode. Vertical video no longer needs custom CSS.
+* The player file is now loaded only on pages that contain a video, in the footer with `defer`. Pages without video no longer download the 1.98 MB player, which is what made sites slower.
+* Added remote player defaults: when connected, the autoplay and picture-in-picture settings from the Bradmax panel apply to every embed that does not set them itself. A shortcode or block attribute overrides them.
+* Fixed the `url_4` shortcode attribute: alternative stream URLs in `url_2`, `url_3` and `url_4` are now all passed to the player (`url_3` was read twice and `url_4` was ignored).
+* Fixed the uploaded custom player being reverted by every plugin update: the file is now stored in the uploads folder (`wp-content/uploads/bradmax-player/uploaded_player.js`) instead of inside the plugin directory, so a read-only plugin directory no longer blocks uploads. A player uploaded with an earlier version is copied out of the plugin directory automatically when it is still there; if the update removed it first, upload the file once more.
+* Removed an invalid `@CHARSET` rule from the bundled stylesheet.
+* Listing and documentation updates: clearer plugin title and tags, screenshots, requirements, a support link and answers to the recurring autoplay, mobile and block questions.
 
 = 1.2.0 =
 

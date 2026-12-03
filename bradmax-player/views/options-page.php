@@ -15,7 +15,7 @@ if (!isset($bradmax_stats)) {
 }
 
 $bradmax_settings_url = admin_url('options-general.php?page=bradmax-player-settings');
-$bradmax_signup_url = 'https://bradmax.com/site/en/signup';
+$bradmax_signup_url = 'https://bradmax.com/site/en/signup?src=wordpress';
 $bradmax_audience_url = 'https://bradmax.com/client/panel/admin/analytics/audience';
 $bradmax_notice_class = 'success';
 if (is_array($bradmax_notice) && isset($bradmax_notice['type']) && 'error' === $bradmax_notice['type']) {
@@ -402,6 +402,30 @@ $bradmax_stats_to = (is_array($bradmax_stats) && !empty($bradmax_stats['to'])) ?
 
 			<span class="bradmax-row-label"><?php esc_html_e('Last checked', 'bradmax-player'); ?></span>
 			<span class="bradmax-row-value"><?php echo esc_html($bradmax_settings['checked_at'] ? wp_date('Y-m-d H:i', $bradmax_settings['checked_at']) : __('never', 'bradmax-player')); ?></span>
+
+			<span class="bradmax-row-label"><?php esc_html_e('Player defaults', 'bradmax-player'); ?></span>
+			<div class="bradmax-row-value">
+				<?php
+				$bradmax_remote_defaults = isset($bradmax_settings['remote_defaults']) && is_array($bradmax_settings['remote_defaults']) ? $bradmax_settings['remote_defaults'] : array();
+				$bradmax_defaults_text = array();
+				if (isset($bradmax_remote_defaults['autoplay'])) {
+					$bradmax_defaults_text[] = $bradmax_remote_defaults['autoplay'] ? __('autoplay on', 'bradmax-player') : __('autoplay off', 'bradmax-player');
+				}
+				if (isset($bradmax_remote_defaults['pip'])) {
+					$bradmax_defaults_text[] = $bradmax_remote_defaults['pip'] ? __('picture-in-picture button on', 'bradmax-player') : __('picture-in-picture button off', 'bradmax-player');
+				}
+				if (isset($bradmax_remote_defaults['skin'])) {
+					/* translators: %s: player skin name set in the Bradmax panel. */
+					$bradmax_defaults_text[] = sprintf(__('skin %s', 'bradmax-player'), $bradmax_remote_defaults['skin']);
+				}
+				?>
+				<?php if (!empty($bradmax_defaults_text)): ?>
+					<?php echo esc_html(implode(', ', $bradmax_defaults_text)); ?>
+					<p class="bradmax-help"><?php esc_html_e('Set in the Bradmax panel. A shortcode or block attribute overrides them.', 'bradmax-player'); ?></p>
+				<?php else: ?>
+					<?php esc_html_e('Not set in the panel yet.', 'bradmax-player'); ?>
+				<?php endif; ?>
+			</div>
 		</div>
 
 		<div class="bradmax-actions">

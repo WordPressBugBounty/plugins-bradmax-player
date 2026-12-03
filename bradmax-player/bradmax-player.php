@@ -1,7 +1,7 @@
 <?php
 /*
- Plugin Name: Bradmax Player
- Version: 1.2.0
+ Plugin Name: Bradmax Player - HLS, M3U8 & MPEG-DASH Video Player
+ Version: 1.2.1
  Plugin URI: https://bradmax.com/site/en/#contact
  Author: bradmax
  Author URI: https://bradmax.com/site/en/#contact
@@ -25,10 +25,15 @@ if (!class_exists('Bradmax_Player_Plugin')) {
 
 	class Bradmax_Player_Plugin {
 
-		const PLUGIN_VERSION = '1.2.0';
+		const PLUGIN_VERSION = '1.2.1';
 		const BRADMAX_PLAYER_VERSION = '2.15.76';
 
-		const CUSTOMIZED_PLAYER_FILE_PATH = '/assets/js/bradmax_player.js';
+		const ASPECT_RATIO_DEFAULT = '16:9';
+
+		const UPLOADED_PLAYER_FILE_NAME = '/uploaded_player.js';
+		// Location used by plugin versions before 1.2.1. The plugin directory is
+		// deleted on every update, so this file is migrated to the uploads folder.
+		const LEGACY_CUSTOMIZED_PLAYER_FILE_PATH = '/assets/js/bradmax_player.js';
 
 		const DEFAULT_CSS_STYLES_FILE_PATH = '/assets/css/style.css';
 		const DEFAULT_PLAYER_FILE_PATH = '/assets/js/default_player.js';
@@ -51,12 +56,13 @@ if (!class_exists('Bradmax_Player_Plugin')) {
 		const CUSTOM_PLAYER_TIP_SCREEN_05 = '/assets/img/screen_05_generate_player.jpg';
 		const CUSTOM_PLAYER_TIP_SCREEN_06 = '/assets/img/screen_06_download_file.jpg';
 
-		static $customized_player_file_path_cache;
+		static $legacy_customized_player_file_path_cache;
 
 		static public function init() {
 			if (is_admin()) {
 				add_filter('plugin_action_links', array('Bradmax_Player_Plugin', 'plugin_action_links'), 10, 2);
 				add_action('admin_init', array('Bradmax_Player_Plugin', 'maybe_schedule_heartbeat'));
+				add_action('admin_init', array('Bradmax_Player_Plugin', 'maybe_migrate_customized_player'));
 				add_action('admin_post_bradmax_player_connect', array('Bradmax_Player_Plugin', 'admin_connect'));
 				add_action('admin_post_bradmax_player_select_account', array('Bradmax_Player_Plugin', 'admin_select_account'));
 				add_action('admin_post_bradmax_player_select_player', array('Bradmax_Player_Plugin', 'admin_select_player'));
@@ -64,11 +70,12 @@ if (!class_exists('Bradmax_Player_Plugin')) {
 				add_action('admin_post_bradmax_player_disconnect', array('Bradmax_Player_Plugin', 'admin_disconnect'));
 				add_action('admin_post_bradmax_player_refresh_stats', array('Bradmax_Player_Plugin', 'admin_refresh_stats'));
 			}
-			add_action('wp_enqueue_scripts', array('Bradmax_Player_Plugin', 'bradmax_player_enqueue_scripts'));
+			add_action('wp_enqueue_scripts', array('Bradmax_Player_Plugin', 'bradmax_player_register_assets'));
 			add_action('admin_menu', array('Bradmax_Player_Plugin', 'add_options_menu'));
 			add_action(self::HEARTBEAT_HOOK, array('Bradmax_Player_Plugin', 'heartbeat'));
 
 			add_shortcode('bradmax_video', array('Bradmax_Player_Plugin', 'bradmax_video_embed_handler'));
+			add_action('init', array('Bradmax_Player_Plugin', 'register_block'));
 			// Allows shortcode execution in the widget, excerpt and content.
 			add_filter('widget_text', 'do_shortcode');
 			add_filter('the_excerpt', 'do_shortcode', 12);
@@ -82,28 +89,56 @@ if (!class_exists('Bradmax_Player_Plugin')) {
 			return $links;
 		}
 
-		static public function bradmax_player_enqueue_scripts() {
-			if (!is_admin()) {
-				$plugin_url = plugins_url('', __FILE__);
-				wp_register_style('bradmax-player', $plugin_url . self::DEFAULT_CSS_STYLES_FILE_PATH, array(), self::PLUGIN_VERSION);
-				wp_enqueue_style('bradmax-player');
-
-				if (file_exists(self::get_pulled_player_file_path())) {
-					// Player pulled from the connected Bradmax account.
-					$file_stat = stat(self::get_pulled_player_file_path());
-					wp_register_script('bradmax-player', self::get_pulled_player_file_url(), array(), $file_stat['mtime'], false);
-					wp_enqueue_script('bradmax-player');
-				} elseif(file_exists(self::get_customized_player_file_path())) {
-					// Add custom player.
-					$file_stat = stat(self::get_customized_player_file_path());
-					wp_register_script('bradmax-player', $plugin_url . self::CUSTOMIZED_PLAYER_FILE_PATH, array(), $file_stat['mtime'], false);
-					wp_enqueue_script('bradmax-player');
-				} else {
-					// Use default player - already embeded in wordpress plugin.
-					wp_register_script('bradmax-player', $plugin_url . self::DEFAULT_PLAYER_FILE_PATH, array(), self::BRADMAX_PLAYER_VERSION, false);
-					wp_enqueue_script('bradmax-player');
-				}
+		// Assets are registered on every front-end page but enqueued only when a
+		// shortcode or block actually renders a player (WP-2). The player is
+		// 1.98 MB, so printing it on pages without video was the single largest
+		// performance cost of the plugin.
+		static public function bradmax_player_register_assets() {
+			if (is_admin()) {
+				return;
 			}
+
+			$plugin_url = plugins_url('', __FILE__);
+			wp_register_style('bradmax-player', $plugin_url . self::DEFAULT_CSS_STYLES_FILE_PATH, array(), self::PLUGIN_VERSION);
+
+			if (file_exists(self::get_pulled_player_file_path())) {
+				// Player pulled from the connected Bradmax account.
+				$file_stat = stat(self::get_pulled_player_file_path());
+				$src = self::get_pulled_player_file_url();
+				$version = $file_stat['mtime'];
+			} elseif(file_exists(self::get_customized_player_file_path())) {
+				// Player uploaded by hand (or migrated from a version before 1.2.1).
+				$file_stat = stat(self::get_customized_player_file_path());
+				$src = self::get_customized_player_file_url();
+				$version = $file_stat['mtime'];
+			} elseif(file_exists(self::get_legacy_customized_player_file_path())) {
+				// Custom player uploaded by a plugin version before 1.2.1, not migrated yet.
+				$file_stat = stat(self::get_legacy_customized_player_file_path());
+				$src = $plugin_url . self::LEGACY_CUSTOMIZED_PLAYER_FILE_PATH;
+				$version = $file_stat['mtime'];
+			} else {
+				// Use default player - already embeded in wordpress plugin.
+				$src = $plugin_url . self::DEFAULT_PLAYER_FILE_PATH;
+				$version = self::BRADMAX_PLAYER_VERSION;
+			}
+
+			// Footer + defer: the inline bootstrap in the shortcode output waits
+			// for the window load event when the player is not there yet.
+			wp_register_script('bradmax-player', $src, array(), $version, array(
+				'in_footer' => true,
+				'strategy' => 'defer',
+			));
+		}
+
+		static public function enqueue_player_assets() {
+			if (is_admin()) {
+				return;
+			}
+			if (!wp_script_is('bradmax-player', 'registered')) {
+				self::bradmax_player_register_assets();
+			}
+			wp_enqueue_style('bradmax-player');
+			wp_enqueue_script('bradmax-player');
 		}
 
 		static public function add_options_menu() {
@@ -150,8 +185,13 @@ if (!class_exists('Bradmax_Player_Plugin')) {
 			}
 
 			// Move file into prepared place.
-			if(!$wp_filesystem->put_contents(self::get_customized_player_file_path(), $content)) {
-				return array('error' => 'Unexpected error occured after file upload. File cannot be copied into plugin directory.');
+			$target_path = self::get_customized_player_file_path();
+			$target_dir = dirname($target_path);
+			if(!is_dir($target_dir) && !wp_mkdir_p($target_dir)) {
+				return array('error' => 'Unexpected error occured after file upload. File cannot be copied into uploads directory.');
+			}
+			if(!$wp_filesystem->put_contents($target_path, $content)) {
+				return array('error' => 'Unexpected error occured after file upload. File cannot be copied into uploads directory.');
 			}
 			unset($content);
 
@@ -164,11 +204,11 @@ if (!class_exists('Bradmax_Player_Plugin')) {
 			$result = array();
 
 			// Get date of upload.
-			$finfo = stat(self::get_customized_player_file_path());
+			$finfo = stat(self::get_active_customized_player_file_path());
 			$result['modification_ts'] = $finfo['mtime'];
 
 			// Read player file.
-			$content = $wp_filesystem->get_contents(self::get_customized_player_file_path());
+			$content = $wp_filesystem->get_contents(self::get_active_customized_player_file_path());
 
 			// Get player version.
 			$result['version'] = 'Unknown';
@@ -192,10 +232,53 @@ if (!class_exists('Bradmax_Player_Plugin')) {
 		}
 
 		static public function get_customized_player_file_path() {
-			if(self::$customized_player_file_path_cache == null) {
-				self::$customized_player_file_path_cache = dirname(__FILE__).self::CUSTOMIZED_PLAYER_FILE_PATH;
+			$uploads = wp_upload_dir(null, false);
+			return trailingslashit($uploads['basedir']) . ltrim(self::PULLED_PLAYER_DIR, '/') . self::UPLOADED_PLAYER_FILE_NAME;
+		}
+
+		static public function get_customized_player_file_url() {
+			$uploads = wp_upload_dir(null, false);
+			return trailingslashit($uploads['baseurl']) . ltrim(self::PULLED_PLAYER_DIR, '/') . self::UPLOADED_PLAYER_FILE_NAME;
+		}
+
+		static public function get_legacy_customized_player_file_path() {
+			if(self::$legacy_customized_player_file_path_cache == null) {
+				self::$legacy_customized_player_file_path_cache = dirname(__FILE__).self::LEGACY_CUSTOMIZED_PLAYER_FILE_PATH;
 			}
-			return self::$customized_player_file_path_cache;
+			return self::$legacy_customized_player_file_path_cache;
+		}
+
+		static private function get_active_customized_player_file_path() {
+			$path = self::get_customized_player_file_path();
+			if (is_file($path)) {
+				return $path;
+			}
+			$legacy_path = self::get_legacy_customized_player_file_path();
+			if (is_file($legacy_path)) {
+				return $legacy_path;
+			}
+			return $path;
+		}
+
+		// Versions before 1.2.1 stored the uploaded player inside the plugin
+		// directory, which WordPress deletes on every plugin update. Move it once
+		// into the uploads folder so updates stop reverting the customisation.
+		static public function maybe_migrate_customized_player() {
+			$legacy_path = self::get_legacy_customized_player_file_path();
+			$target_path = self::get_customized_player_file_path();
+			if (!is_file($legacy_path) || is_file($target_path)) {
+				return;
+			}
+			$dir = dirname($target_path);
+			if (!is_dir($dir) && !wp_mkdir_p($dir)) {
+				return;
+			}
+			// Plain copy, not WP_Filesystem: the plugin directory may be read-only
+			// and the credentials dialog must never appear on a page load.
+			if (!@copy($legacy_path, $target_path)) {
+				return;
+			}
+			wp_delete_file($legacy_path);
 		}
 
 		// ------------------------------------------------------------------
@@ -227,6 +310,8 @@ if (!class_exists('Bradmax_Player_Plugin')) {
 				'checked_at' => 0,
 				'last_seen' => 0,
 				'players' => array(),
+				'remote_defaults' => array(),
+				'remote_defaults_at' => 0,
 				'last_error' => '',
 			);
 			$settings = get_option(self::OPTION_SETTINGS, array());
@@ -253,6 +338,77 @@ if (!class_exists('Bradmax_Player_Plugin')) {
 				update_option(self::OPTION_SITE_UUID, $uuid, false);
 			}
 			return $uuid;
+		}
+
+		// ------------------------------------------------------------------
+		// Remote player defaults (WP-6).
+		//
+		// The plugin keeps a cached copy of the player-wide defaults set in the
+		// Bradmax panel, so a site owner can change autoplay or the PiP button
+		// once in the panel instead of editing every page. Shortcode attributes
+		// always win: a page that says autoplay="false" keeps autoplay off.
+		// ------------------------------------------------------------------
+
+		static public function get_remote_defaults() {
+			$settings = self::get_settings();
+			$defaults = $settings['remote_defaults'];
+			if (!is_array($defaults)) {
+				return array();
+			}
+			return $defaults;
+		}
+
+		static private function refresh_remote_defaults($account_id, $player_id, $token) {
+			if (!$account_id || !$player_id || '' === $token) {
+				return false;
+			}
+			$result = self::api_request(
+				'/accounts/' . (int) $account_id . '/players/' . (int) $player_id . '/remote-config',
+				array('method' => 'GET'),
+				$token
+			);
+			if (!$result['ok']) {
+				// Keep the previous copy: a failed refresh must not change playback.
+				return false;
+			}
+			$defaults = array();
+			if (isset($result['data']['defaults']) && is_array($result['data']['defaults'])) {
+				foreach (array('autoplay', 'pip') as $bool_key) {
+					if (isset($result['data']['defaults'][$bool_key])) {
+						$defaults[$bool_key] = (bool) $result['data']['defaults'][$bool_key];
+					}
+				}
+				if (isset($result['data']['defaults']['skin']) && is_string($result['data']['defaults']['skin'])) {
+					$defaults['skin'] = $result['data']['defaults']['skin'];
+				}
+			}
+			self::update_settings(array(
+				'remote_defaults' => $defaults,
+				'remote_defaults_at' => time(),
+			));
+			return true;
+		}
+
+		static public function apply_remote_defaults($params, $atts) {
+			$defaults = self::get_remote_defaults();
+			if (empty($defaults)) {
+				return $params;
+			}
+
+			$provided = array();
+			if (is_array($atts)) {
+				foreach (array_keys($atts) as $key) {
+					$provided[strtolower((string) $key)] = true;
+				}
+			}
+
+			if (isset($defaults['autoplay']) && !isset($provided['autoplay'])) {
+				$params['autoplay'] = $defaults['autoplay'] ? 'true' : 'false';
+			}
+			if (isset($defaults['pip']) && !isset($provided['pip'])) {
+				$params['pip'] = $defaults['pip'] ? 'true' : 'false';
+			}
+			return $params;
 		}
 
 		static public function is_connected() {
@@ -481,6 +637,10 @@ if (!class_exists('Bradmax_Player_Plugin')) {
 				self::update_settings(array('checked_at' => time(), 'last_error' => $details['error']));
 				return new WP_Error('bradmax_player_details_failed', $details['error']);
 			}
+
+			// Refresh the panel-defined embed defaults on every sync, so a change
+			// in the panel reaches the site even when the player file is unchanged.
+			self::refresh_remote_defaults($account_id, $player_id, $token);
 
 			$latest = isset($details['data']['latest_webbuild']) ? $details['data']['latest_webbuild'] : null;
 			if (!is_array($latest) || empty($latest['player_js_url'])) {
@@ -843,11 +1003,12 @@ if (!class_exists('Bradmax_Player_Plugin')) {
 
 			if(isset($_REQUEST['remove_player'])) {
 				check_admin_referer( 'remove_player' );
-				// Remove customized player.
+				// Remove customized player, including a copy left by a version before 1.2.1.
 				wp_delete_file(self::get_customized_player_file_path());
+				wp_delete_file(self::get_legacy_customized_player_file_path());
 			}
 
-			$custom_player_exists = is_file(self::get_customized_player_file_path());
+			$custom_player_exists = is_file(self::get_active_customized_player_file_path());
 			$bradmax_pulled_player_exists = is_file(self::get_pulled_player_file_path());
 			$bradmax_settings = self::get_settings();
 			$bradmax_connected = self::is_connected();
@@ -857,20 +1018,76 @@ if (!class_exists('Bradmax_Player_Plugin')) {
 			include dirname(__FILE__).'/views/options-page.php';
 		}
 
+		/**
+		 * Turn an aspect ratio into the padding percentage of the responsive box.
+		 *
+		 * Accepts "16:9" (width:height), "16/9", or a bare number treated as the
+		 * padding percentage itself (56.25 for 16:9). Anything unusable falls back
+		 * to 16:9, so a typo in a shortcode cannot collapse the player to zero
+		 * height on a live page.
+		 */
+		static public function parse_aspect_ratio($value) {
+			$raw = is_string($value) ? trim($value) : '';
+
+			if (preg_match('/^([0-9]+(?:\.[0-9]+)?)\s*[:\/x]\s*([0-9]+(?:\.[0-9]+)?)$/i', $raw, $matches)) {
+				$width = (float) $matches[1];
+				$height = (float) $matches[2];
+				if ($width > 0 && $height > 0) {
+					$padding = $height / $width * 100;
+					if ($padding >= 10 && $padding <= 300) {
+						return array(
+							'value' => $matches[1] . ':' . $matches[2],
+							'padding' => round($padding, 4),
+							'css' => $matches[1] . ' / ' . $matches[2],
+						);
+					}
+				}
+			} elseif (preg_match('/^[0-9]+(?:\.[0-9]+)?$/', $raw)) {
+				$padding = (float) $raw;
+				if ($padding >= 10 && $padding <= 300) {
+					return array(
+						'value' => $raw . '%',
+						'padding' => round($padding, 4),
+						'css' => '100 / ' . $raw,
+					);
+				}
+			}
+
+			return array(
+				'value' => self::ASPECT_RATIO_DEFAULT,
+				'padding' => 56.25,
+				'css' => '16 / 9',
+			);
+		}
+
 		static private function bradmax_video_build_player_wrapper($player_wrapper_id, $params) {
-			// Use double wrappers for having auto-scalling container to full width with aspect ratio 16:9.
-			$player_wrapper_class_str = isset($params['class']) ? ('class="'.esc_attr($params['class']).'" ') : '';
 			$player_wrapper_id = esc_attr($player_wrapper_id);
+
+			// Both techniques from the embed guide live in the
+			// .bradmax-player-box rule: the CSS aspect-ratio property where the
+			// browser supports it, percentage padding otherwise. The two custom
+			// properties carry the ratio this embed asked for.
+			$aspect_ratio = self::parse_aspect_ratio(isset($params['aspect_ratio']) ? $params['aspect_ratio'] : '');
+			$box_style = 'width: 100%;position: relative;'
+				. '--bradmax-ratio: ' . esc_attr($aspect_ratio['css']) . ';'
+				. '--bradmax-ratio-padding: ' . esc_attr($aspect_ratio['padding']) . '%;';
+
+			$box_classes = 'bradmax-player-box';
+			if (!empty($params['class'])) {
+				$box_classes .= ' ' . $params['class'];
+			}
+
 			$player_wrapper_str = "".
-"				<div style=\"width: 100%;padding-bottom: 56.25%;position: relative;\" $player_wrapper_class_str>\n".
+"				<div class=\"" . esc_attr($box_classes) . "\" style=\"$box_style\">\n".
 "					<div id=\"$player_wrapper_id\" style=\"position: absolute;top: 0; bottom: 0; left: 0; right: 0;\"></div>\n".
 "				</div>\n";
 
 			// If style is defined use just simple single wrapper for player and inline styles.
 			if(!empty($params['style'])) {
 				$player_wrapper_style_str = esc_attr($params['style']);
+				$inline_class_str = !empty($params['class']) ? 'class="' . esc_attr($params['class']) . '"' : '';
 				$player_wrapper_str = "".
-"					<div id=\"$player_wrapper_id\" style=\"$player_wrapper_style_str\" $player_wrapper_class_str></div>\n";
+"					<div id=\"$player_wrapper_id\" style=\"$player_wrapper_style_str\" $inline_class_str></div>\n";
 			}
 
 			return $player_wrapper_str;
@@ -983,12 +1200,99 @@ if (!class_exists('Bradmax_Player_Plugin')) {
 			return $result;
 		}
 
+		// ------------------------------------------------------------------
+		// Gutenberg block (WP-3).
+		//
+		// Dynamic block: it renders through bradmax_video_embed_handler(), so the
+		// shortcode stays the only place that builds player markup. Attributes
+		// left untouched by the editor are not passed on, which keeps the
+		// panel-defined defaults from WP-6 in force for those settings.
+		// ------------------------------------------------------------------
+
+		static public function register_block() {
+			if (!function_exists('register_block_type')) {
+				return;
+			}
+
+			wp_register_script(
+				'bradmax-player-block',
+				plugins_url('/blocks/video/editor.js', __FILE__),
+				array('wp-blocks', 'wp-element', 'wp-components', 'wp-block-editor', 'wp-i18n'),
+				self::PLUGIN_VERSION,
+				true
+			);
+
+			register_block_type('bradmax/video', array(
+				'api_version' => 2,
+				'title' => __('Bradmax Player', 'bradmax-player'),
+				'description' => __('Embed an HLS, MPEG-DASH, Smooth Streaming or MP4 video with the Bradmax player.', 'bradmax-player'),
+				'category' => 'media',
+				'icon' => 'video-alt3',
+				'keywords' => array(
+					__('video', 'bradmax-player'),
+					__('hls', 'bradmax-player'),
+					__('m3u8', 'bradmax-player'),
+					__('stream', 'bradmax-player'),
+				),
+				'supports' => array('html' => false),
+				'attributes' => array(
+					'url' => array('type' => 'string', 'default' => ''),
+					'url_2' => array('type' => 'string', 'default' => ''),
+					'url_3' => array('type' => 'string', 'default' => ''),
+					'url_4' => array('type' => 'string', 'default' => ''),
+					'poster' => array('type' => 'string', 'default' => ''),
+					'duration' => array('type' => 'string', 'default' => ''),
+					'media_id' => array('type' => 'string', 'default' => ''),
+					'subtitles' => array('type' => 'string', 'default' => ''),
+					'live_end_date' => array('type' => 'string', 'default' => ''),
+					'aspectRatio' => array('type' => 'string', 'default' => '16:9'),
+					'customAspectRatio' => array('type' => 'string', 'default' => ''),
+					'autoplay' => array('type' => 'boolean'),
+					'mute' => array('type' => 'boolean'),
+					'pip' => array('type' => 'boolean'),
+					'ba_off' => array('type' => 'boolean'),
+					'ba_gdpr_req' => array('type' => 'boolean'),
+				),
+				'editor_script' => 'bradmax-player-block',
+				'render_callback' => array('Bradmax_Player_Plugin', 'render_block'),
+			));
+		}
+
+		static public function render_block($attributes, $content = '', $block = null) {
+			$atts = array();
+			foreach ((array) $attributes as $key => $value) {
+				if (is_bool($value)) {
+					$atts[$key] = $value ? 'true' : 'false';
+				} elseif (is_scalar($value) && '' !== trim((string) $value)) {
+					$atts[$key] = (string) $value;
+				}
+			}
+
+			// The block stores camelCase attributes; the renderer speaks shortcode.
+			if (isset($atts['aspectRatio'])) {
+				$atts['aspect_ratio'] = ('custom' === $atts['aspectRatio'] && !empty($atts['customAspectRatio']))
+					? $atts['customAspectRatio']
+					: $atts['aspectRatio'];
+			}
+			unset($atts['aspectRatio'], $atts['customAspectRatio']);
+
+			if (empty($atts['url'])) {
+				if (is_admin() || (defined('REST_REQUEST') && REST_REQUEST)) {
+					return '<p>' . esc_html__('Bradmax Player: add a stream URL in the block settings.', 'bradmax-player') . '</p>';
+				}
+				return '';
+			}
+
+			return self::bradmax_video_embed_handler($atts);
+		}
+
 		static public function bradmax_video_embed_handler($atts) {
 			$params = shortcode_atts(array(
 				'url' => '',
 				'url_2' => '',
 				'url_3' => '',
 				'url_4' => '',
+				'aspect_ratio' => self::ASPECT_RATIO_DEFAULT,
 				'duration' => '',
 				'autoplay' => 'false',
 				'mute' => 'false',
@@ -1029,6 +1333,12 @@ if (!class_exists('Bradmax_Player_Plugin')) {
 			if(empty($params['url'])){
 				return 'Error: You need to specify the src of the video file';
 			}
+
+			// Assets are printed only when a player is actually rendered (WP-2).
+			self::enqueue_player_assets();
+
+			// Defaults set in the Bradmax panel apply where the shortcode is silent (WP-6).
+			$params = self::apply_remote_defaults($params, $atts);
 			$player_config = array(
 				'dataProvider' => array(
 					'source' => array(
@@ -1037,7 +1347,7 @@ if (!class_exists('Bradmax_Player_Plugin')) {
 				)
 			);
 			// Optional parameters - additonal sources for the same video material.
-			foreach(['url_2', 'url_3', 'url_3'] as $url_param) {
+			foreach(['url_2', 'url_3', 'url_4'] as $url_param) {
 				if(!empty($params[$url_param])) {
 					$player_config['dataProvider']['source'][]
 						= array('url' => html_entity_decode($params[$url_param]));

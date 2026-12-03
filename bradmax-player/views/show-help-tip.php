@@ -134,7 +134,7 @@ function togle_tips() {
 	<br />
 	<br />
 	If you want to customize it (skin and features), then please sign-up on
-	<a href="https://bradmax.com/site/en/signup" target="_blank">https://bradmax.com/site/en/signup</a> ,
+	<a href="https://bradmax.com/site/en/signup?src=wordpress" target="_blank">https://bradmax.com/site/en/signup</a> ,
 	generate new player and upload it using form below. It's free.
 	<br />
 	<br />
@@ -147,7 +147,7 @@ function togle_tips() {
 			<img alt="Sign up" onclick="bradmax_enlarge_image(this)" src="<?php echo esc_attr($plugin_url . self::CUSTOM_PLAYER_TIP_SCREEN_01); ?>" />
 			<div class="description">
 				Create free account using singup form at
-				<a href="https://bradmax.com/site/en/signup" target="_blank">https://bradmax.com/site/en/signup</a>
+				<a href="https://bradmax.com/site/en/signup?src=wordpress" target="_blank">https://bradmax.com/site/en/signup</a>
 			</div>
 		</div>
 		<div class="tip">
@@ -155,7 +155,7 @@ function togle_tips() {
 			<img alt="Sign in" onclick="bradmax_enlarge_image(this)" src="<?php echo esc_attr($plugin_url . self::CUSTOM_PLAYER_TIP_SCREEN_02); ?>" />
 			<div class="description">
 				After email confirmation and password setup login by form
-				<a href="https://bradmax.com/site/en/signin" target="_blank">https://bradmax.com/site/en/signin</a>
+				<a href="https://bradmax.com/site/en/signin?src=wordpress" target="_blank">https://bradmax.com/site/en/signin</a>
 			</div>
 		</div>
 		<div class="tip">
